@@ -27,3 +27,11 @@ progress.md
 
 # Local Zotero library snapshots. They contain titles, item keys, collection keys, and machine paths.
 .trellis/tasks/**/research/previews/
+
+# Completed Trellis tasks: keep the reports and omit workflow state and context manifests.
+/.trellis/tasks/archive/*/*/task.json
+/.trellis/tasks/archive/*/*/implement.jsonl
+/.trellis/tasks/archive/*/*/check.jsonl
+
+# Generated planning precheck reports include local checkout paths.
+/.trellis/tasks/**/research/plan-precheck.json
