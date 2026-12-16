@@ -1439,12 +1439,19 @@ fn map_children(values: &[Value], parent_key: &str) -> Vec<ChildItem> {
             .and_then(Value::as_str)
             .map(ToOwned::to_owned);
         match item_type {
-            "note" => notes.push(ChildItem::Note(ChildNote {
-                key,
-                parent_key: Some(parent.unwrap_or_else(|| parent_key.to_string())),
-                content: html_to_text(data.get("note").and_then(Value::as_str).unwrap_or("")),
-                tags: map_tags(data.get("tags")),
-            })),
+            "note" => {
+                let body = zot_core::note::NoteBody::from_html(
+                    data.get("note").and_then(Value::as_str).unwrap_or(""),
+                );
+                notes.push(ChildItem::Note(ChildNote {
+                    key,
+                    parent_key: Some(parent.unwrap_or_else(|| parent_key.to_string())),
+                    content: body.content,
+                    markdown: body.markdown,
+                    links: body.links,
+                    tags: map_tags(data.get("tags")),
+                }));
+            }
             "attachment" => attachments.push(ChildItem::Attachment(ChildAttachment {
                 key,
                 parent_key: Some(parent.unwrap_or_else(|| parent_key.to_string())),
@@ -1493,6 +1500,8 @@ fn notes_of(children: &[ChildItem], parent_key: &str) -> Vec<Note> {
                     .clone()
                     .unwrap_or_else(|| parent_key.to_string()),
                 content: note.content.clone(),
+                markdown: note.markdown.clone(),
+                links: note.links.clone(),
                 tags: note.tags.clone(),
             }),
             _ => None,
@@ -1717,34 +1726,6 @@ fn annotation_type(data: &Map<String, Value>) -> String {
         },
         _ => "unknown".to_string(),
     }
-}
-
-fn html_to_text(html: &str) -> String {
-    let with_breaks = html
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("</p>", "\n\n")
-        .replace("</li>", "\n");
-    let mut out = String::new();
-    let mut in_tag = false;
-    for ch in with_breaks.chars() {
-        if ch == '<' {
-            in_tag = true;
-            continue;
-        }
-        if in_tag {
-            if ch == '>' {
-                in_tag = false;
-            }
-            continue;
-        }
-        out.push(ch);
-    }
-    out.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .trim()
-        .to_string()
 }
 
 fn parse_json(body: &str) -> ZotResult<Value> {
@@ -2171,7 +2152,8 @@ mod tests {
     async fn item_get_maps_children_and_does_not_authorize() {
         let item = article("ATTN001", "Attention Is All You Need");
         let children = json!([
-            {"key": "NOTE004", "data": {"key": "NOTE004", "itemType": "note", "parentItem": "ATTN001", "note": "<p>Hello</p>", "tags": [{"tag": "t"}]}},
+            {"key": "NOTE004", "data": {"key": "NOTE004", "itemType": "note", "parentItem": "ATTN001",
+                "note": "<p><a href='https://example.org/a?x=1&amp;y=2#part'><strong>Hel</strong>lo</a></p>", "tags": [{"tag": "t"}]}},
             {"key": "ATCH005", "data": {"key": "ATCH005", "itemType": "attachment", "parentItem": "ATTN001", "contentType": "application/pdf", "path": "storage:attention.pdf"}},
             {"key": "LINK006", "data": {"key": "LINK006", "itemType": "attachment", "parentItem": "ATTN001", "contentType": "application/pdf", "path": "C:\\Papers\\论文.pdf"}},
             {"key": "ANNO011", "data": {"key": "ANNO011", "itemType": "annotation", "parentItem": "ATCH005", "annotationType": "highlight", "annotationText": "core", "tags": [{"tag": "hidden"}]}}
@@ -2195,6 +2177,16 @@ mod tests {
         assert_eq!(view.item.key, "ATTN001");
         assert_eq!(view.notes.len(), 1);
         assert_eq!(view.notes[0].content, "Hello");
+        let note = json!(view.notes[0]);
+        assert_eq!(
+            note["links"][0]["href"],
+            "https://example.org/a?x=1&y=2#part"
+        );
+        assert_eq!(note["links"][0]["text"], "Hello");
+        assert_eq!(
+            note["markdown"],
+            "[Hello](https://example.org/a?x=1&y=2#part)"
+        );
         assert_eq!(view.notes[0].tags, vec!["t".to_string()]);
         assert_eq!(view.attachments[0].filename, "attention.pdf");
         assert_eq!(view.attachments[1].filename, "C:\\Papers\\论文.pdf");

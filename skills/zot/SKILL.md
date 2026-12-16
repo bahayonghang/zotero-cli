@@ -21,7 +21,7 @@ description: 当用户要直接查询、提取、整理或安全更新本机已�
 每个桶只决定首选命令和停止点。命令细节在链接的参考文件里。
 
 1. 查条目：`library search`、`list`、`stats`、`recent`、`citekey`，或 collection、tag、feed 读取。多条候选或同 key 先让用户选。字段、来源和打开库语义读 [references/reads.md](references/reads.md)。
-2. 取证据：`item get`、children、cite、export、PDF、annotation、note、tag 或 `item open`。先解析出唯一 item key 或 attachment key。细节读 [references/reads.md](references/reads.md)。
+2. 取证据：先确定唯一条目或附件 key。读笔记链接或深入分析单篇论文时，先用 `item children <父条目 key>` 检查笔记的 `links`。按需取 PDF、批注、引用或导出。访问解读和代码前先读 [references/reads.md](references/reads.md)，区分发现链接和读过来源。
 3. Workspace：`workspace new/add/import/remove/delete/list/show/index/search/query/export`。名称必须是 kebab-case；`search` 是关键词，`query` 是问答。细节读 [references/reads.md](references/reads.md)。
 4. 保存查询：`library saved-search list/create/delete`。保存的是查询条件，不是结果快照。删除前进入下面的安全门。细节读 [references/reads.md](references/reads.md)。
 5. 下载附件：已知 key 用 `item download`；只有父条目时先 `item children`。不要把它当成 `item attach`，目标已存在时不自行加 `--force`。细节读 [references/reads.md](references/reads.md)。

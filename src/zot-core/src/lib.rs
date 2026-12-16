@@ -3,6 +3,7 @@ pub mod envelope;
 pub mod error;
 pub mod model;
 pub mod net;
+pub mod note;
 pub mod search_match;
 
 pub use config::{

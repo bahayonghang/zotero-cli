@@ -115,6 +115,18 @@ note 和 annotation mutation 仍走 Web API。单条 `item tag add/remove` 可�
 
 ### notes
 
+`item children` 的 `data[父条目 key]` 中，`kind` 为 `note` 的子项包含以下字段。`item get` 的 `data.notes`、`item note list` 和 `item note search` 也返回这些字段。
+
+- `content` 保留纯文本。笔记搜索仍匹配可见正文。
+- `markdown` 保留链接文字及地址，适合摘录。
+- `links` 按原顺序列出每个超链接的 `text`、完整 `href` 和用途提示 `kind`。用途包括 `interpretation`、`code`、`dataset`、`project`、`other`，根据标签、标题或域名推断。
+
+只提取 HTML 锚点里的绝对 HTTP(S) 和 Zotero 链接。CLI 不访问目标。没有符合条件的链接时返回空数组。桌面库打开时可优先用 `item children`，笔记列表和搜索依赖 SQLite 快照。
+
+```bash
+zot --json item children ATTN001 | jq '.data.ATTN001[] | select(.kind == "note") | .links[]'
+```
+
 ```bash
 zot --json item note list ATTN001
 zot --json item note search transformer --limit 10

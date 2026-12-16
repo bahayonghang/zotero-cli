@@ -40,7 +40,28 @@ pub struct Note {
     pub key: String,
     pub parent_key: String,
     pub content: String,
+    #[serde(default)]
+    pub markdown: String,
+    #[serde(default)]
+    pub links: Vec<NoteLink>,
     pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NoteLink {
+    pub text: String,
+    pub href: String,
+    pub kind: NoteLinkKind,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NoteLinkKind {
+    Interpretation,
+    Code,
+    Dataset,
+    Project,
+    Other,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -104,6 +125,10 @@ pub struct ChildNote {
     pub key: String,
     pub parent_key: Option<String>,
     pub content: String,
+    #[serde(default)]
+    pub markdown: String,
+    #[serde(default)]
+    pub links: Vec<NoteLink>,
     pub tags: Vec<String>,
 }
 
@@ -186,6 +211,10 @@ pub struct NoteSearchResult {
     pub parent_title: Option<String>,
     pub title: Option<String>,
     pub content: String,
+    #[serde(default)]
+    pub markdown: String,
+    #[serde(default)]
+    pub links: Vec<NoteLink>,
     pub tags: Vec<String>,
 }
 

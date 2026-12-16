@@ -117,6 +117,18 @@ Note and annotation mutations still use the Web API. Single-item `item tag add/r
 
 ### notes
 
+Look for children with `kind` equal to `note` under `data[parentKey]` in `item children`. The same fields appear in `item get` under `data.notes` and in `item note list` and `item note search` results.
+
+- `content` holds plain text. Note search still matches visible text.
+- `markdown` retains labels and destinations for excerpts.
+- `links` lists each anchor in order with its `text`, complete `href`, and a `kind` hint inferred from labels, headings or hosts. The hints are `interpretation`, `code`, `dataset`, `project` and `other`.
+
+Only absolute HTTP(S) and Zotero anchor destinations are extracted. The CLI never visits them. Notes without supported links return an empty array. Use `item children` with an open desktop library. Note list and search require a SQLite snapshot.
+
+```bash
+zot --json item children ATTN001 | jq '.data.ATTN001[] | select(.kind == "note") | .links[]'
+```
+
 ```bash
 zot --json item note list ATTN001
 zot --json item note search transformer --limit 10

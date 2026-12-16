@@ -9,7 +9,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use regex::Regex;
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension,
     backup::{Backup, StepResult},
@@ -748,10 +747,13 @@ impl LocalLibrary {
         let mut notes = Vec::with_capacity(rows.len());
         for (note_item_id, note_key, note_html) in rows {
             let tags = tags_by_id.get(&note_item_id).cloned().unwrap_or_default();
+            let body = zot_core::note::NoteBody::from_html(&note_html);
             notes.push(Note {
                 key: note_key,
                 parent_key: key.to_string(),
-                content: html_to_text(&note_html),
+                content: body.content,
+                markdown: body.markdown,
+                links: body.links,
                 tags,
             });
         }
@@ -793,8 +795,8 @@ impl LocalLibrary {
         for row in rows {
             let (key, note_html, title, parent_key, parent_title) =
                 row.map_err(sql_err("search-notes"))?;
-            let clean = html_to_text(&note_html);
-            if !clean.to_lowercase().contains(&query.to_lowercase()) {
+            let body = zot_core::note::NoteBody::from_html(&note_html);
+            if !body.content.to_lowercase().contains(&query.to_lowercase()) {
                 continue;
             }
             let tags = if let Some(item_id) = self.item_id_by_key(&key)? {
@@ -807,7 +809,9 @@ impl LocalLibrary {
                 parent_key,
                 parent_title,
                 title,
-                content: clean,
+                content: body.content,
+                markdown: body.markdown,
+                links: body.links,
                 tags,
             });
         }
@@ -2753,6 +2757,8 @@ impl LocalLibrary {
                 key: note.key,
                 parent_key: Some(note.parent_key),
                 content: note.content,
+                markdown: note.markdown,
+                links: note.links,
                 tags: note.tags,
             })
             .collect())
@@ -3056,25 +3062,6 @@ fn repeat_placeholders(count: usize) -> String {
     std::iter::repeat_n("?", count)
         .collect::<Vec<_>>()
         .join(",")
-}
-
-fn html_to_text(html: &str) -> String {
-    let with_breaks = html
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("</p>", "\n\n")
-        .replace("</li>", "\n");
-    if let Ok(tag_re) = Regex::new(r"<[^>]+>") {
-        tag_re
-            .replace_all(&with_breaks, "")
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .trim()
-            .to_string()
-    } else {
-        with_breaks.trim().to_string()
-    }
 }
 
 fn sql_err(context: &'static str) -> impl Fn(rusqlite::Error) -> ZotError {
@@ -4228,6 +4215,79 @@ Original Date: 2017');
     }
 
     #[test]
+    fn note_resource_hints_use_headings_labels_and_exact_hosts() {
+        let fixture = rich_fixture_library_with_extra_sql(
+            r#"UPDATE itemNotes SET note = '
+              <h1>interpretation</h1><a href="https://mp.weixin.qq.com/s/example">论文速读</a>
+              <h1>Code</h1><a href="https://github.com/example/paper">example/paper</a>
+              <h1>资料</h1><a href="https://example.org/files">数据集</a>
+              <a href="https://example.org/">Project page</a>
+              <a href="https://github.com.example.org/user/project">link</a>
+              <a href="https://github.com/example/repo">repo</a>
+              <a href="https://huggingface.co/datasets/example/corpus">corpus</a>
+              <a href="zotero://select/library/items/ATTN001">code</a>'
+              WHERE itemID = 4;"#,
+        );
+        let notes = fixture.lib.get_notes("ATTN001").expect("notes");
+        let links = serde_json::to_value(&notes[0].links).expect("serialized links");
+        let kinds: Vec<_> = links
+            .as_array()
+            .expect("links")
+            .iter()
+            .map(|l| &l["kind"])
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "interpretation",
+                "code",
+                "dataset",
+                "project",
+                "other",
+                "code",
+                "dataset",
+                "other"
+            ]
+        );
+    }
+
+    #[test]
+    fn note_links_survive_list_children_and_visible_text_search() {
+        let fixture = rich_fixture_library_with_extra_sql(
+            r#"UPDATE itemNotes SET note = '<p>阅读 <a HREF="https://example.org/a(b)?i=1&amp;j=2#intro">[中文] <b>解读</b></a></p><a href="javascript:alert(1)">skip</a><a href="https://example.org/a(b)?i=1&amp;j=2#intro">again</a><a href="zotero://select/library/items/ATTN001"></a>' WHERE itemID = 4;"#,
+        );
+        let lib = &fixture.lib;
+        let notes = lib.get_notes("ATTN001").expect("list notes");
+        let note = &notes[0];
+        assert_eq!(note.content, "阅读 [中文] 解读\n\nskipagain");
+        assert_eq!(note.links.len(), 3);
+        assert_eq!(note.links[0].text, "[中文] 解读");
+        assert_eq!(note.links[0].href, "https://example.org/a(b)?i=1&j=2#intro");
+        assert_eq!(note.links[1].href, note.links[0].href);
+        assert_eq!(note.links[2].href, "zotero://select/library/items/ATTN001");
+        assert!(
+            note.markdown
+                .starts_with(r"阅读 [\[中文\] 解读](https://example.org/a\(b\)?i=1&j=2#intro)")
+        );
+        assert!(
+            note.markdown
+                .contains("[zotero://select/library/items/ATTN001]")
+        );
+        assert!(!note.markdown.contains("javascript:"));
+        let children = lib.get_item_children("ATTN001").expect("children");
+        assert!(children.iter().any(|c| matches!(c, ChildItem::Note(n)
+            if n.links == note.links && n.markdown == note.markdown)));
+        let hits = lib.search_notes("解读", 10).expect("search visible text");
+        assert_eq!(hits[0].links, note.links);
+        assert_eq!(hits[0].markdown, note.markdown);
+        assert!(
+            lib.search_notes("example.org", 10)
+                .expect("search href")
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn exposes_children_notes_annotations_and_collection_search() {
         let fixture = rich_fixture_library();
         let lib = &fixture.lib;
@@ -4256,6 +4316,8 @@ Original Date: 2017');
         };
         assert_eq!(note_hits.len(), 1);
         assert_eq!(note_hits[0].key, "NOTE004");
+        assert!(note_hits[0].links.is_empty());
+        assert_eq!(note_hits[0].markdown, note_hits[0].content);
         assert_eq!(
             note_hits[0].parent_title.as_deref(),
             Some("Attention Is All You Need")
