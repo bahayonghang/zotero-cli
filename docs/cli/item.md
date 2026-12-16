@@ -23,7 +23,8 @@ zot item cite ATTN001 --style nature
 
 说明：
 
-- `item pdf` / `item fulltext` 当前都走 PDF 文本提取路径
+- `item pdf` / `item fulltext` 使用论文的父条目 key，提取第一个 PDF 附件的正文
+- 桌面读取会分别校验父条目版本和子项列表的库版本。出现 `desktop-read-inconsistent` 时，等同步或编辑完成后重试
 - `item pdf --annotations` 用于读取 PDF 内已有批注
 - `item children` 会批量返回 notes、attachments、annotations
 - `item download` 需要 attachment key，不是父条目 key

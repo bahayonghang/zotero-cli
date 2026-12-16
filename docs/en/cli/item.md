@@ -23,7 +23,8 @@ zot item cite ATTN001 --style nature
 
 Notes:
 
-- `item pdf` and `item fulltext` currently share the PDF text-extraction path
+- `item pdf` and `item fulltext` take the parent item key and extract text from its first PDF attachment
+- Desktop reads check the parent object version separately from the child list's library version. Retry `desktop-read-inconsistent` after editing or syncing finishes
 - `item pdf --annotations` reads annotations already embedded in the PDF
 - `item children` batches notes, attachments, and annotations together
 - `item download` requires an attachment key, not a parent item key

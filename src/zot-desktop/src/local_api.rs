@@ -247,7 +247,7 @@ impl LocalApiClient {
             ));
         }
         let server_id = header(&response, SERVER_ID).filter(|value| !value.is_empty());
-        let library_version = optional_u64_header(&response, "Last-Modified-Version")?;
+        let last_modified_version = optional_u64_header(&response, "Last-Modified-Version")?;
         let total = optional_u64_header(&response, "Total-Results")?;
         let link = header(&response, "Link");
         let body = response.text().await.map_err(|_| {
@@ -260,7 +260,7 @@ impl LocalApiClient {
         Ok(LocalReadExchange {
             status,
             server_id,
-            library_version,
+            last_modified_version,
             total,
             link,
             body,
@@ -640,7 +640,8 @@ pub(crate) struct LocalReadExchange {
     /// only when a server id was sent.
     #[allow(dead_code)]
     pub server_id: Option<String>,
-    pub library_version: Option<u64>,
+    // Object version for a single item, library version for a list.
+    pub last_modified_version: Option<u64>,
     pub total: Option<u64>,
     pub link: Option<String>,
     pub body: String,
