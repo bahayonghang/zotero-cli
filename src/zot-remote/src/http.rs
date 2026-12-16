@@ -11,7 +11,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
+use jiff::{Timestamp, fmt::rfc2822::DateTimeParser};
 use reqwest::header::RETRY_AFTER;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
@@ -174,12 +174,8 @@ fn parse_retry_after(value: &reqwest::header::HeaderValue) -> Option<Duration> {
     if let Ok(seconds) = value.parse::<u64>() {
         return Some(Duration::from_secs(seconds));
     }
-    let retry_at = DateTime::parse_from_rfc2822(value)
-        .ok()?
-        .with_timezone(&Utc);
-    let millis = retry_at
-        .signed_duration_since(Utc::now())
-        .num_milliseconds();
+    let retry_at = DateTimeParser::new().parse_timestamp(value).ok()?;
+    let millis = retry_at.as_millisecond() - Timestamp::now().as_millisecond();
     Some(Duration::from_millis(
         u64::try_from(millis).unwrap_or_default(),
     ))
@@ -372,9 +368,15 @@ mod tests {
             parse_retry_after(&HeaderValue::from_static("2")),
             Some(Duration::from_secs(2))
         );
-        let future = (chrono::Utc::now() + chrono::Duration::minutes(2)).to_rfc2822();
+        let future = jiff::fmt::rfc2822::DateTimePrinter::new()
+            .timestamp_to_rfc9110_string(&(jiff::Timestamp::now() + Duration::from_secs(120)))
+            .expect("HTTP date");
         let future = HeaderValue::from_bytes(future.as_bytes()).expect("valid future HTTP date");
         assert!(parse_retry_after(&future).is_some_and(|delay| delay > Duration::from_secs(1)));
+        assert_eq!(
+            parse_retry_after(&HeaderValue::from_static("Sun, 06 Nov 1994 08:49:37 GMT")),
+            Some(Duration::ZERO)
+        );
         assert_eq!(
             parse_retry_after(&HeaderValue::from_static("invalid")),
             None

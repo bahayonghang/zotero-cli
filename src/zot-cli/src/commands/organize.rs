@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -757,7 +757,7 @@ fn same_json_keys(left: &Value, right: &Value) -> bool {
 }
 
 fn initial_report(plan: &OrganizePlan, hash: &str) -> OrganizeReport {
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     OrganizeReport {
         schema_version: SCHEMA_VERSION,
         plan_sha256: hash.to_string(),
@@ -1061,7 +1061,7 @@ fn finish_report(report: &mut OrganizeReport) {
         .count();
     report.not_attempted_count = count(report, "not-attempted");
     report.state = aggregate_state(report).to_string();
-    report.updated_at = Utc::now().to_rfc3339();
+    report.updated_at = Timestamp::now().to_string();
 }
 
 fn count(report: &OrganizeReport, status: &str) -> usize {

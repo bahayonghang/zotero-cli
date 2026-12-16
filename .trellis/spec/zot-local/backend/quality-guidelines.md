@@ -51,6 +51,10 @@ loaded by `zot doctor` or another Pdfium consumer (P0-01, task
 
 - Candidate order is `ZOT_PDFIUM_LIB_PATH`, `PDFIUM_LIB_PATH`, executable
   adjacent, then managed cache under `ZOT_PDFIUM_CACHE_DIR` or the system cache.
+- Match the pdfium-render ABI feature to the managed binary (currently
+  `pdfium_7543`). Keep optional date support disabled. Reattach with
+  `Pdfium::default()` only after an explicit bind reports already initialized
+  bindings. Never use it for discovery or to recover from a load failure.
 - Env overrides may name a file or directory and are explicit operator opt-in.
 - Never add `env::current_dir()` or call `Pdfium::bind_to_system_library()`;
   the latter loads a bare platform name through the platform default search.

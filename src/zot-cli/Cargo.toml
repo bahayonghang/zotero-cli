@@ -17,9 +17,9 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-chrono.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
+jiff.workspace = true
 opener.workspace = true
 regex.workspace = true
 serde.workspace = true

@@ -17,6 +17,9 @@ All notable changes to this project will be documented in this file. Dates use
 
 ### Security
 
+- Refresh the audited lockfile and replace Chrono with Jiff for UTC timestamps
+  and HTTP dates. Disable optional PDF date support in pdfium-render 0.9.7
+  and keep the existing PDFium 7543 binary.
 - Upgrade `rusqlite` to 0.41.1 so the bundled SQLite is 3.54.x
   (`RUSTSEC-2026-0459` / CVE-2026-119375).
 
