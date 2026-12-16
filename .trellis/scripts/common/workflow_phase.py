@@ -22,12 +22,11 @@ from __future__ import annotations
 
 import re
 
-from . import workflow_selection
-from .paths import get_repo_root
+from .paths import DIR_WORKFLOW, get_repo_root
 
 
 def _workflow_md_path():
-    return workflow_selection.resolve_workflow_md(get_repo_root())
+    return get_repo_root() / DIR_WORKFLOW / "workflow.md"
 
 # Match a line that *is* a platform marker: "[A, B, C]" or "[/A, B, C]"
 _MARKER_RE = re.compile(r"^\[(/?)([A-Za-z][^\[\]]*)\]\s*$")
@@ -133,16 +132,32 @@ def get_step(step_id: str) -> str:
 
 
 def _platform_matches(platform: str, block_names: list[str]) -> bool:
-    """Match known IDs and display names, ignoring case and separators."""
-    aliases = {"claude": "claudecode", "kimi": "kimicode", "omp": "ohmypi"}
+    """Case-insensitive fuzzy match: accept 'cursor', 'Cursor', 'claude-code', 'Claude Code'."""
     needle = platform.lower().replace("-", "").replace("_", "").replace(" ", "")
-    needle = aliases.get(needle, needle)
     for name in block_names:
         hay = name.lower().replace("-", "").replace("_", "").replace(" ", "")
-        hay = aliases.get(hay, hay)
         if needle == hay:
             return True
     return False
+
+
+_PLATFORM_MARKER_LABELS: dict[str, str] = {
+    # workflow.md marker blocks label platforms with their product names, but
+    # every caller passes the stable id instead (`--platform {{CLI_FLAG}}` in
+    # the start / continue commands). `_platform_matches` only strips
+    # punctuation, so an id that is not its label-minus-spaces never matches and
+    # `filter_platform` drops the block WITHOUT error — the section just comes
+    # back empty. Four platforms shipped that way before this table existed.
+    #
+    # Add an entry whenever a platform's id is not its marker label with the
+    # separators removed. `test/registry-invariants.test.ts` asserts every
+    # registry id keeps a non-empty routing section, so a missing entry fails
+    # there rather than silently blanking that platform's routing.
+    "claude": "Claude Code",
+    "kimi": "Kimi Code",
+    "omp": "Oh My Pi",
+    "dsh": "DeepSeek Harness",
+}
 
 
 def resolve_effective_platform(platform: str, config: dict) -> str:
@@ -159,8 +174,12 @@ def resolve_effective_platform(platform: str, config: dict) -> str:
     explicit values fall back to ``inline`` safely; this renderer deliberately
     does not warn because it can run in normal CLI output flows.
 
-    Other platforms are returned unchanged.
+    Platforms whose marker label differs from their id resolve through
+    ``_PLATFORM_MARKER_LABELS``. Everything else is returned unchanged.
     """
+    label = _PLATFORM_MARKER_LABELS.get(platform.strip().lower())
+    if label:
+        return label
     if platform == "codex":
         mode = "auto"
         codex_cfg = config.get("codex") if isinstance(config, dict) else None
