@@ -8,7 +8,7 @@ use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension,
     backup::{Backup, StepResult},
@@ -2048,7 +2048,8 @@ impl LocalLibrary {
         let source_modified_at = fs::metadata(db_path)
             .ok()
             .and_then(|metadata| metadata.modified().ok())
-            .map(|modified| DateTime::<Utc>::from(modified).to_rfc3339());
+            .and_then(|modified| Timestamp::try_from(modified).ok())
+            .map(|modified| modified.to_string());
         let source = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(snapshot_sql_err("open-zotero-db"))?;
         source
@@ -2073,7 +2074,7 @@ impl LocalLibrary {
         let schema_version = snapshot_schema_version(&snapshot)?;
         let snapshot_meta = LibrarySnapshotMeta {
             source_modified_at,
-            snapshot_created_at: Utc::now().to_rfc3339(),
+            snapshot_created_at: Timestamp::now().to_string(),
             schema_version,
         };
         Ok((snapshot, temp_dir, snapshot_meta))
@@ -3200,7 +3201,7 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use chrono::DateTime;
+    use jiff::Timestamp;
     use rusqlite::{Connection, OpenFlags};
     use tempfile::TempDir;
     use zot_core::LibraryScope;
@@ -3272,7 +3273,10 @@ mod tests {
         assert_eq!(library.db_path(), db_path);
         assert_eq!(library.snapshot_meta().schema_version, Some(42));
         assert!(library.snapshot_meta().source_modified_at.is_some());
-        DateTime::parse_from_rfc3339(&library.snapshot_meta().snapshot_created_at)
+        library
+            .snapshot_meta()
+            .snapshot_created_at
+            .parse::<Timestamp>()
             .expect("snapshot time is RFC 3339");
         let wal_size_after = fs::metadata(&wal_path).expect("wal still exists").len();
         assert_eq!(

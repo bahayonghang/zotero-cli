@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde::{Deserialize, Serialize};
 use zot_core::{Item, QueryChunk, Workspace, WorkspaceItem, ZotError, ZotResult};
@@ -89,7 +89,7 @@ impl WorkspaceStore {
     pub fn create(&self, name: &WorkspaceName, description: &str) -> ZotResult<Workspace> {
         let ws = Workspace {
             name: name.as_str().to_string(),
-            created: Utc::now().to_rfc3339(),
+            created: Timestamp::now().to_string(),
             description: description.to_string(),
             items: Vec::new(),
         };
@@ -254,7 +254,7 @@ impl WorkspaceStore {
             workspace.items.push(WorkspaceItem {
                 key: item.key.clone(),
                 title: item.title.clone(),
-                added: Utc::now().to_rfc3339(),
+                added: Timestamp::now().to_string(),
             });
             added += 1;
         }

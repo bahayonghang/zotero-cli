@@ -801,7 +801,9 @@ fn pdfium_cache_dir_with_override(override_dir: Option<PathBuf>) -> PathBuf {
 fn bind_pdfium_from_path(path: &Path) -> ZotResult<Pdfium> {
     match Pdfium::bind_to_library(path) {
         Ok(bindings) => Ok(Pdfium::new(bindings)),
-        Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Ok(Pdfium),
+        // Only reuse Default after the explicit path has confirmed existing
+        // bindings. It reattaches the thread-safe handle and updates its count.
+        Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => Ok(Pdfium::default()),
         Err(error) => Err(pdfium_bind_error(error, path)),
     }
 }
