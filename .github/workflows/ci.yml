@@ -9,6 +9,10 @@ on:
   schedule:
     - cron: '17 8 * * 1'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -84,9 +88,9 @@ jobs:
           cache-targets: "false"
 
       - name: Install dependency audit tools
-        run: |
-          cargo install cargo-audit --version 0.22.2 --locked
-          cargo install cargo-deny --version 0.20.2 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.22.2, cargo-deny@0.20.2
 
       - name: Audit advisories
         run: cargo audit
@@ -106,7 +110,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install cargo-machete
-        run: cargo install cargo-machete --version 0.9.2 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete@0.9.2
 
       - name: Check direct dependencies
         run: cargo machete
@@ -130,7 +136,9 @@ jobs:
           shared-key: udeps-nightly-2026-07-01
 
       - name: Install cargo-udeps
-        run: cargo install cargo-udeps --version 0.1.61 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-udeps@0.1.61
 
       - name: Check unused dependencies
         run: cargo udeps --workspace --all-targets --locked
