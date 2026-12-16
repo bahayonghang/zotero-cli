@@ -46,6 +46,10 @@ only opt-in for an unproved running instance. Binding file:
 - One command uses one source. `meta.read_source` is `desktop`,
   `desktop-unbound`, or `snapshot`. The field is optional and omitted when
   absent. `api_version` stays 1. Human output has no `Source:` line.
+- Notes in `item get` and `item children` use the same HTML projection as
+  snapshot note list/search. Keep plain `content`, link-preserving `markdown`
+  and ordered `links` (text, href, kind) together. Resource hints never
+  trigger a fetch. Note search still filters visible text.
 - Default route probes Local API v3 first. `probe_for_read` times out in 2
   seconds and does not change the 30-second write probe. A closed process,
   unavailable service, or forbidden probe may open the configured snapshot

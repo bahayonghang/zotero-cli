@@ -47,7 +47,7 @@ fn handle_read<L: NoteReader>(
             let notes = library.get_notes(&args.key)?;
             CommandOutput::new(ctx, notes, None, |notes| {
                 for note in notes {
-                    println!("{}: {}", note.key, note.content);
+                    println!("{}: {}", note.key, note.markdown);
                 }
             })
         }
@@ -59,7 +59,7 @@ fn handle_read<L: NoteReader>(
                         "{} [{}] {}",
                         note.key,
                         note.parent_title.as_deref().unwrap_or("Unknown"),
-                        note.content
+                        note.markdown
                     );
                 }
             })
@@ -105,6 +105,8 @@ mod tests {
                     key: "NOTE001".to_string(),
                     parent_key: "ATTN001".to_string(),
                     content: "Reading notes on attention".to_string(),
+                    markdown: "Reading notes on attention".to_string(),
+                    links: vec![],
                     tags: vec![],
                 }],
                 results: vec![NoteSearchResult {
@@ -113,6 +115,8 @@ mod tests {
                     parent_title: Some("Attention Is All You Need".to_string()),
                     title: None,
                     content: "Reading notes on attention".to_string(),
+                    markdown: "Reading notes on attention".to_string(),
+                    links: vec![],
                     tags: vec![],
                 }],
                 seen_limit: Cell::new(None),

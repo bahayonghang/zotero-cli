@@ -11,7 +11,8 @@ src/zot-core/src/
 ├── envelope.rs  # CliEnvelope and EnvelopeMeta for --json output
 ├── error.rs     # ZotError, ZotResult, ErrorPayload
 ├── lib.rs       # Public re-exports for downstream crates
-└── model.rs     # Shared Zotero, workspace, RAG, Scite, and merge DTOs
+├── model.rs     # Shared Zotero, workspace, RAG, Scite, and merge DTOs
+└── note.rs      # Offline HTML projection for Desktop and SQLite notes
 ```
 
 ## Module Ownership

@@ -131,6 +131,7 @@ zot config init --target-profile work --library-id <你的 library id> --api-key
 
 - “找 2017 年 Vaswani 写的、带 `transformer` 标签的论文。”
 - “把 `ATTN001` 的 PDF 批注和子笔记都拉出来。”
+- “列出 `ATTN001` 笔记中解读文章和代码仓库的完整网址。” 用 `zot --json item children ATTN001` 读取笔记的 `links` 或 `markdown`。
 - “给我建一个 `llm-safety` workspace，把 reward hacking 相关论文都导进去。”
 - “查一下这篇预印本现在有没有正式发表版本。”
 - “给这篇文献加一条 note，再打上 `priority` 标签。”  

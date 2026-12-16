@@ -13,11 +13,14 @@ workspace = true
 
 [dependencies]
 dirs.workspace = true
+ego-tree.workspace = true
 regex.workspace = true
+scraper.workspace = true
 serde.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+url.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55.0"

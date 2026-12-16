@@ -138,6 +138,11 @@ pub(crate) async fn read_children(
             println!("{key}");
             for value in values {
                 println!("  - {} [{}]", value.key(), value.kind_label());
+                if let zot_core::ChildItem::Note(note) = value {
+                    for link in &note.links {
+                        println!("    {} <{}>", link.text, link.href);
+                    }
+                }
             }
         }
     })

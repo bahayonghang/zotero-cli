@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file. Dates use
 
 ## [Unreleased]
 
+### Added
+
+- Note reads now include Markdown and ordered link labels, full destinations
+  and resource hints. Both Zotero skills use these for source checks.
+
 ### Security
 
 - Upgrade `rusqlite` to 0.41.1 so the bundled SQLite is 3.54.x
