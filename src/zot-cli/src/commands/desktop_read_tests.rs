@@ -529,7 +529,7 @@ fn standard_headers(mode: Mode, url: &str, steps: &AtomicUsize) -> Vec<(&'static
     } else if matches!(mode, Mode::ObjectVersions) && item_key(url).is_some() {
         "3"
     } else if matches!(mode, Mode::PdfVersionFlip) && url.contains("/children") {
-        if steps.fetch_add(1, Ordering::SeqCst) % 2 == 0 {
+        if steps.fetch_add(1, Ordering::SeqCst).is_multiple_of(2) {
             "5"
         } else {
             "6"
