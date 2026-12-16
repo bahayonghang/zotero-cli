@@ -59,7 +59,7 @@
 优先路由：
 
 - 单篇主入口：`item get` / `related` / `children` / `cite` / `export`
-- PDF 证据：`item pdf` / `fulltext` / `outline`
+- PDF 证据：用父条目 key 运行 `item pdf <key>` 或 `item fulltext <key>` 读取首个 PDF。用 `item outline` 查看目录。遇到 `desktop-read-inconsistent` 时，等编辑或同步完成后重试，不要把它当成附件缺失。
 - annotation：`item annotation list` / `search`
 - note 关键词检索：`item note search`
 - tag 只读列：`item tag list`

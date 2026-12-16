@@ -71,9 +71,12 @@ only opt-in for an unproved running instance. Binding file:
   `desktop-unbound` and skips the snapshot.
 - Ordinary GET sends `Zotero-API-Version: 3` and, when known, the server id.
   It never calls authorize and never sends the write key. Redirects are
-  refused. Each multi-GET command records `Last-Modified-Version`. A missing
-  version, a version change, or a changed `Total-Results` retries up to 3
-  times and then returns `desktop-read-inconsistent`.
+  refused. Compare `Last-Modified-Version` only within its scope. A single
+  item carries an object version. Child pages carry the library version.
+  For `item get`, read the parent before and after the child scan and require
+  the same object version and JSON, including unsynced edits. Missing required
+  versions, drift within a scope or changed page totals restart the read.
+  After 3 attempts, return `desktop-read-inconsistent`.
 - Paged scans use 100 rows and stop after 20 pages. A short page, a missing
   next link, or the page cap is `desktop-search-incomplete` when the declared
   total exceeds the rows collected, or when the cap is hit. That error does
@@ -165,6 +168,8 @@ only opt-in for an unproved running instance. Binding file:
 - PDF selection stays the first `application/pdf`. The path comes from
   `items/{attachment}/file/view/url`, is converted as a local file URL, and
   must be a non-symlink file of a PDF type. Network URLs are not followed.
+  The plain-text URL response may lack a version. Recheck the child list
+  after resolving it and require the same library version and first PDF key.
   Extraction and cache stay in `zot-local`.
 - `doctor` adds `sqlite_snapshot` and `desktop_read` beside the existing
   errors. Both set `item_read_verified` and `pdf_read_verified` to false.

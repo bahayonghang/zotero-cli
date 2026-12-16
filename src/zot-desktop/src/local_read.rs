@@ -246,20 +246,14 @@ impl DesktopRead {
     }
 
     async fn item_view_once(&self, key: &str) -> ZotResult<Attempt<Option<DesktopItemView>>> {
-        let mut seen = None;
-        let exchange = self
-            .client
-            .read_exchange(
-                &format!("{}/items/{key}", prefix(&self.scope)),
-                self.server(),
-            )
-            .await?;
+        let path = format!("{}/items/{key}", prefix(&self.scope));
+        let exchange = self.client.read_exchange(&path, self.server()).await?;
         if exchange.status.as_u16() == 404 {
             return Ok(Attempt::Ready(None));
         }
-        if !observe(&mut seen, exchange.library_version) {
+        let Some(object_version) = exchange.last_modified_version else {
             return Ok(Attempt::Inconsistent);
-        }
+        };
         let value = parse_json(&exchange.body)?;
         let Some(item) = map_primary_item(&value) else {
             return Ok(Attempt::Ready(None));
@@ -267,10 +261,19 @@ impl DesktopRead {
         if CHILD_TYPES.contains(&item.item_type.as_str()) {
             return Ok(Attempt::Ready(None));
         }
-        let children = match self.fetch_children(key, &mut seen).await? {
+        // Child pages share a library version. Check the parent against itself
+        // around that scan, including unsynced edits with an unchanged version.
+        let children = match self.fetch_children(key, &mut None).await? {
             Attempt::Inconsistent => return Ok(Attempt::Inconsistent),
             Attempt::Ready(children) => children,
         };
+        let after = self.client.read_exchange(&path, self.server()).await?;
+        if !after.status.is_success()
+            || after.last_modified_version != Some(object_version)
+            || parse_json(&after.body)? != value
+        {
+            return Ok(Attempt::Inconsistent);
+        }
         Ok(Attempt::Ready(Some(DesktopItemView {
             notes: notes_of(&children, key),
             attachments: attachments_of(&children, key),
@@ -307,7 +310,7 @@ impl DesktopRead {
         if item.status.as_u16() == 404 {
             return Err(item_not_found(key));
         }
-        if !observe(&mut seen, item.library_version) {
+        if item.last_modified_version.is_none() {
             return Ok(Attempt::Inconsistent);
         }
         let value = parse_json(&item.body)?;
@@ -352,7 +355,12 @@ impl DesktopRead {
                 Some(file.status.as_u16()),
             ));
         }
-        if !observe(&mut seen, file.library_version) {
+        // The file URL is plain text and Zotero can omit its version header.
+        // Revalidate the selection and library version after resolving the URL.
+        let Attempt::Ready(current) = self.fetch_children(key, &mut seen).await? else {
+            return Ok(Attempt::Inconsistent);
+        };
+        if first_pdf_key(&current).as_deref() != Some(attachment_key.as_str()) {
             return Ok(Attempt::Inconsistent);
         }
         let url = file.body.trim().trim_matches('"').trim();
@@ -560,7 +568,7 @@ impl DesktopRead {
                     Some(exchange.status.as_u16()),
                 ));
             }
-            if !observe(seen, exchange.library_version) {
+            if !observe(seen, exchange.last_modified_version) {
                 return Ok(Attempt::Inconsistent);
             }
             if let Some(total) = exchange.total {
@@ -800,7 +808,7 @@ impl DesktopRead {
                     Some(exchange.status.as_u16()),
                 ));
             }
-            if !observe(seen, exchange.library_version) {
+            if !observe(seen, exchange.last_modified_version) {
                 return Ok(Attempt::Inconsistent);
             }
             if let Some(total) = exchange.total {
@@ -2159,7 +2167,7 @@ mod tests {
             {"key": "ANNO011", "data": {"key": "ANNO011", "itemType": "annotation", "parentItem": "ATCH005", "annotationType": "highlight", "annotationText": "core", "tags": [{"tag": "hidden"}]}}
         ]);
         let (reader, handle) = server(vec![
-            (200, item.to_string(), headers("7")),
+            (200, item.to_string(), headers("4")),
             (
                 200,
                 children.to_string(),
@@ -2168,6 +2176,7 @@ mod tests {
                     .chain([("Total-Results", "4")])
                     .collect(),
             ),
+            (200, item.to_string(), headers("4")),
         ]);
         let view = reader
             .item_view("ATTN001")
@@ -2214,56 +2223,48 @@ mod tests {
 
     #[tokio::test]
     async fn group_scope_uses_group_prefix_for_the_same_key() {
-        let (http, client) = {
-            let http = Server::http("127.0.0.1:0").expect("server");
-            let client = LocalApiClient::with_base_url_for_tests(
-                &format!("http://{}/", http.server_addr()),
-                Duration::from_secs(2),
-            )
-            .expect("client");
-            (http, client)
-        };
-        let reader = DesktopRead::new(
-            client,
+        let item = article("ITEM0001", "Group Only Paper").to_string();
+        let (reader, handle) = serve_with(
+            vec![
+                (200, item.clone(), headers("3")),
+                (200, "[]".to_string(), headers("5")),
+                (200, item, headers("3")),
+            ],
+            limits(10, 2),
             Some("server-abc".to_string()),
             LibraryScope::Group { group_id: 9 },
-        )
-        .with_limits(limits(10, 2));
-        let handle = std::thread::spawn(move || {
-            let request = http
-                .recv_timeout(Duration::from_secs(3))
-                .expect("recv")
-                .expect("request");
-            let url = request.url().to_string();
-            let response =
-                FakeResponse::from_string(article("ITEM0001", "Group Only Paper").to_string())
-                    .with_status_code(200);
-            let mut response = response;
-            for (name, value) in headers("3") {
-                response.add_header(Header::from_bytes(name, value).expect("header"));
-            }
-            request.respond(response).expect("respond");
-            let child = http
-                .recv_timeout(Duration::from_secs(3))
-                .expect("recv")
-                .expect("request");
-            let child_url = child.url().to_string();
-            let mut response = FakeResponse::from_string("[]").with_status_code(200);
-            for (name, value) in headers("3") {
-                response.add_header(Header::from_bytes(name, value).expect("header"));
-            }
-            child.respond(response).expect("respond");
-            (url, child_url)
-        });
+        );
         let view = reader
             .item_view("ITEM0001")
             .await
             .expect("group")
             .expect("item");
         assert_eq!(view.item.title, "Group Only Paper");
-        let (url, child_url) = handle.join().expect("join");
-        assert_eq!(url, "/api/groups/9/items/ITEM0001");
-        assert!(child_url.starts_with("/api/groups/9/items/ITEM0001/children"));
+        let hits = handle.join().expect("join");
+        assert_eq!(hits[0].1, "/api/groups/9/items/ITEM0001");
+        assert!(
+            hits[1]
+                .1
+                .starts_with("/api/groups/9/items/ITEM0001/children")
+        );
+        assert_eq!(hits[2].1, hits[0].1);
+    }
+
+    #[tokio::test]
+    async fn item_read_rejects_unsynced_edits_even_when_versions_are_unchanged() {
+        let mut replies = Vec::new();
+        for _ in 0..3 {
+            replies.push((200, article("ITEM0001", "Before").to_string(), headers("4")));
+            replies.push((200, "[]".to_string(), headers("7")));
+            replies.push((200, article("ITEM0001", "After").to_string(), headers("4")));
+        }
+        let (reader, handle) = server(replies);
+        let error = reader
+            .item_view("ITEM0001")
+            .await
+            .expect_err("parent changed");
+        assert_eq!(error.payload().code, "desktop-read-inconsistent");
+        assert_eq!(handle.join().expect("join").len(), 9);
     }
 
     #[tokio::test]

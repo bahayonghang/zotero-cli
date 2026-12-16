@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file. Dates use
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop item and PDF reads now validate the parent and child list in
+  their own version scopes and recheck the PDF selection after URL lookup.
+
 ### Added
 
 - Note reads now include Markdown and ordered link labels, full destinations
