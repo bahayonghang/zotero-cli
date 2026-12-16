@@ -442,6 +442,8 @@ enum Mode {
     ItemRedirect,
     Paged,
     VersionFlip,
+    ObjectVersions,
+    PdfVersionFlip,
 }
 
 struct Hit {
@@ -524,16 +526,27 @@ fn standard_headers(mode: Mode, url: &str, steps: &AtomicUsize) -> Vec<(&'static
             1 => "2",
             _ => "5",
         }
+    } else if matches!(mode, Mode::ObjectVersions) && item_key(url).is_some() {
+        "3"
+    } else if matches!(mode, Mode::PdfVersionFlip) && url.contains("/children") {
+        if steps.fetch_add(1, Ordering::SeqCst).is_multiple_of(2) {
+            "5"
+        } else {
+            "6"
+        }
     } else {
         "5"
     };
-    vec![
+    let mut headers = vec![
         ("X-Zotero-Version", "10.0.7".to_string()),
         ("Zotero-API-Version", "3".to_string()),
         ("Zotero-Schema-Version", "36".to_string()),
         ("Zotero-Server-ID", "server-abc".to_string()),
-        ("Last-Modified-Version", version.to_string()),
-    ]
+    ];
+    if !url.contains("/file/view/url") {
+        headers.push(("Last-Modified-Version", version.to_string()));
+    }
+    headers
 }
 
 fn is_probe(url: &str) -> bool {
@@ -1336,7 +1349,7 @@ async fn pdf_reads_local_files_and_stops_on_bad_files() {
     let linked = linked_dir.join("论文.pdf");
     std::fs::write(&linked, b"%PDF-1.4\nFIXED-PAGE-1-TEXT\n").expect("linked");
     let stored_url = file_url(&stored_pdf);
-    let running = serve(Mode::Serve, &stored_url);
+    let running = serve(Mode::ObjectVersions, &stored_url);
     let (io, _) = io_for(
         dir.path(),
         Some(client(&running.base)),
@@ -1345,6 +1358,19 @@ async fn pdf_reads_local_files_and_stops_on_bad_files() {
         LibraryScope::User,
     );
     let context = ctx(false);
+    let item = envelope(
+        read_item(&context, &io, "ATTN001")
+            .await
+            .expect("older parent"),
+    );
+    assert_eq!(item["data"]["item"]["key"], "ATTN001");
+    assert!(!item["data"]["notes"].as_array().expect("notes").is_empty());
+    assert!(
+        !item["data"]["attachments"]
+            .as_array()
+            .expect("attachments")
+            .is_empty()
+    );
     let page = envelope(
         read_pdf(&context, &io, "ATTN001", Some("1"), false)
             .await
@@ -1353,6 +1379,20 @@ async fn pdf_reads_local_files_and_stops_on_bad_files() {
     assert_eq!(page["data"]["text"], "FIXED-PAGE-1-TEXT");
     assert_eq!(page["meta"]["read_source"], "desktop");
     assert_eq!(io.opens.load(Ordering::SeqCst), 0);
+
+    let changing = serve(Mode::PdfVersionFlip, &stored_url);
+    let (changing_io, _) = io_for(
+        dir.path(),
+        Some(client(&changing.base)),
+        false,
+        false,
+        LibraryScope::User,
+    );
+    assert_eq!(
+        error_code(read_pdf(&context, &changing_io, "ATTN001", Some("1"), false).await),
+        "desktop-read-inconsistent"
+    );
+    assert_eq!(changing_io.opens.load(Ordering::SeqCst), 0);
 
     let linked_url = file_url(&linked);
     let linked_server = serve(Mode::Serve, &linked_url);

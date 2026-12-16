@@ -23,7 +23,8 @@ zot item cite ATTN001 --style nature
 
 Notes:
 
-- `item pdf` and `item fulltext` currently share the PDF text-extraction path
+- `item pdf` and `item fulltext` take the parent item key and extract text from its first PDF attachment
+- Desktop reads check the parent object version separately from the child list's library version. Retry `desktop-read-inconsistent` after editing or syncing finishes
 - `item pdf --annotations` reads annotations already embedded in the PDF
 - `item children` batches notes, attachments, and annotations together
 - `item download` requires an attachment key, not a parent item key
@@ -116,6 +117,18 @@ Notes:
 Note and annotation mutations still use the Web API. Single-item `item tag add/remove` can explicitly select the Local API; see [local content operations](./local-write.md). Without `--write-backend local` they still use Web. `item tag batch` remains Web-only. Do not describe the built-in connector or legacy Local HTTP as write transports for these commands.
 
 ### notes
+
+Look for children with `kind` equal to `note` under `data[parentKey]` in `item children`. The same fields appear in `item get` under `data.notes` and in `item note list` and `item note search` results.
+
+- `content` holds plain text. Note search still matches visible text.
+- `markdown` retains labels and destinations for excerpts.
+- `links` lists each anchor in order with its `text`, complete `href`, and a `kind` hint inferred from labels, headings or hosts. The hints are `interpretation`, `code`, `dataset`, `project` and `other`.
+
+Only absolute HTTP(S) and Zotero anchor destinations are extracted. The CLI never visits them. Notes without supported links return an empty array. Use `item children` with an open desktop library. Note list and search require a SQLite snapshot.
+
+```bash
+zot --json item children ATTN001 | jq '.data.ATTN001[] | select(.kind == "note") | .links[]'
+```
 
 ```bash
 zot --json item note list ATTN001

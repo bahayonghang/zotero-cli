@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use zot_core::{
     DuplicateScanResult, Item, SavedSearchCondition, SemanticHit, SemanticIndexStatus, ZotError,
     ZotResult,
@@ -371,7 +371,7 @@ async fn semantic_index(
         store.apply_pending_embeddings(pending, embeddings)?;
     }
 
-    store.mark_indexed_at(&Utc::now().to_rfc3339())?;
+    store.mark_indexed_at(&Timestamp::now().to_string())?;
     let status = store.status()?;
     Ok(serde_json::json!({
         "indexed": true,

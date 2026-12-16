@@ -8,8 +8,7 @@ use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
-use regex::Regex;
+use jiff::Timestamp;
 use rusqlite::{
     Connection, ErrorCode, OpenFlags, OptionalExtension,
     backup::{Backup, StepResult},
@@ -748,10 +747,13 @@ impl LocalLibrary {
         let mut notes = Vec::with_capacity(rows.len());
         for (note_item_id, note_key, note_html) in rows {
             let tags = tags_by_id.get(&note_item_id).cloned().unwrap_or_default();
+            let body = zot_core::note::NoteBody::from_html(&note_html);
             notes.push(Note {
                 key: note_key,
                 parent_key: key.to_string(),
-                content: html_to_text(&note_html),
+                content: body.content,
+                markdown: body.markdown,
+                links: body.links,
                 tags,
             });
         }
@@ -793,8 +795,8 @@ impl LocalLibrary {
         for row in rows {
             let (key, note_html, title, parent_key, parent_title) =
                 row.map_err(sql_err("search-notes"))?;
-            let clean = html_to_text(&note_html);
-            if !clean.to_lowercase().contains(&query.to_lowercase()) {
+            let body = zot_core::note::NoteBody::from_html(&note_html);
+            if !body.content.to_lowercase().contains(&query.to_lowercase()) {
                 continue;
             }
             let tags = if let Some(item_id) = self.item_id_by_key(&key)? {
@@ -807,7 +809,9 @@ impl LocalLibrary {
                 parent_key,
                 parent_title,
                 title,
-                content: clean,
+                content: body.content,
+                markdown: body.markdown,
+                links: body.links,
                 tags,
             });
         }
@@ -2044,7 +2048,8 @@ impl LocalLibrary {
         let source_modified_at = fs::metadata(db_path)
             .ok()
             .and_then(|metadata| metadata.modified().ok())
-            .map(|modified| DateTime::<Utc>::from(modified).to_rfc3339());
+            .and_then(|modified| Timestamp::try_from(modified).ok())
+            .map(|modified| modified.to_string());
         let source = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(snapshot_sql_err("open-zotero-db"))?;
         source
@@ -2069,7 +2074,7 @@ impl LocalLibrary {
         let schema_version = snapshot_schema_version(&snapshot)?;
         let snapshot_meta = LibrarySnapshotMeta {
             source_modified_at,
-            snapshot_created_at: Utc::now().to_rfc3339(),
+            snapshot_created_at: Timestamp::now().to_string(),
             schema_version,
         };
         Ok((snapshot, temp_dir, snapshot_meta))
@@ -2753,6 +2758,8 @@ impl LocalLibrary {
                 key: note.key,
                 parent_key: Some(note.parent_key),
                 content: note.content,
+                markdown: note.markdown,
+                links: note.links,
                 tags: note.tags,
             })
             .collect())
@@ -3058,25 +3065,6 @@ fn repeat_placeholders(count: usize) -> String {
         .join(",")
 }
 
-fn html_to_text(html: &str) -> String {
-    let with_breaks = html
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("</p>", "\n\n")
-        .replace("</li>", "\n");
-    if let Ok(tag_re) = Regex::new(r"<[^>]+>") {
-        tag_re
-            .replace_all(&with_breaks, "")
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .trim()
-            .to_string()
-    } else {
-        with_breaks.trim().to_string()
-    }
-}
-
 fn sql_err(context: &'static str) -> impl Fn(rusqlite::Error) -> ZotError {
     move |source| ZotError::Database {
         code: context.to_string(),
@@ -3213,7 +3201,7 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use chrono::DateTime;
+    use jiff::Timestamp;
     use rusqlite::{Connection, OpenFlags};
     use tempfile::TempDir;
     use zot_core::LibraryScope;
@@ -3285,7 +3273,10 @@ mod tests {
         assert_eq!(library.db_path(), db_path);
         assert_eq!(library.snapshot_meta().schema_version, Some(42));
         assert!(library.snapshot_meta().source_modified_at.is_some());
-        DateTime::parse_from_rfc3339(&library.snapshot_meta().snapshot_created_at)
+        library
+            .snapshot_meta()
+            .snapshot_created_at
+            .parse::<Timestamp>()
             .expect("snapshot time is RFC 3339");
         let wal_size_after = fs::metadata(&wal_path).expect("wal still exists").len();
         assert_eq!(
@@ -4228,6 +4219,79 @@ Original Date: 2017');
     }
 
     #[test]
+    fn note_resource_hints_use_headings_labels_and_exact_hosts() {
+        let fixture = rich_fixture_library_with_extra_sql(
+            r#"UPDATE itemNotes SET note = '
+              <h1>interpretation</h1><a href="https://mp.weixin.qq.com/s/example">论文速读</a>
+              <h1>Code</h1><a href="https://github.com/example/paper">example/paper</a>
+              <h1>资料</h1><a href="https://example.org/files">数据集</a>
+              <a href="https://example.org/">Project page</a>
+              <a href="https://github.com.example.org/user/project">link</a>
+              <a href="https://github.com/example/repo">repo</a>
+              <a href="https://huggingface.co/datasets/example/corpus">corpus</a>
+              <a href="zotero://select/library/items/ATTN001">code</a>'
+              WHERE itemID = 4;"#,
+        );
+        let notes = fixture.lib.get_notes("ATTN001").expect("notes");
+        let links = serde_json::to_value(&notes[0].links).expect("serialized links");
+        let kinds: Vec<_> = links
+            .as_array()
+            .expect("links")
+            .iter()
+            .map(|l| &l["kind"])
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "interpretation",
+                "code",
+                "dataset",
+                "project",
+                "other",
+                "code",
+                "dataset",
+                "other"
+            ]
+        );
+    }
+
+    #[test]
+    fn note_links_survive_list_children_and_visible_text_search() {
+        let fixture = rich_fixture_library_with_extra_sql(
+            r#"UPDATE itemNotes SET note = '<p>阅读 <a HREF="https://example.org/a(b)?i=1&amp;j=2#intro">[中文] <b>解读</b></a></p><a href="javascript:alert(1)">skip</a><a href="https://example.org/a(b)?i=1&amp;j=2#intro">again</a><a href="zotero://select/library/items/ATTN001"></a>' WHERE itemID = 4;"#,
+        );
+        let lib = &fixture.lib;
+        let notes = lib.get_notes("ATTN001").expect("list notes");
+        let note = &notes[0];
+        assert_eq!(note.content, "阅读 [中文] 解读\n\nskipagain");
+        assert_eq!(note.links.len(), 3);
+        assert_eq!(note.links[0].text, "[中文] 解读");
+        assert_eq!(note.links[0].href, "https://example.org/a(b)?i=1&j=2#intro");
+        assert_eq!(note.links[1].href, note.links[0].href);
+        assert_eq!(note.links[2].href, "zotero://select/library/items/ATTN001");
+        assert!(
+            note.markdown
+                .starts_with(r"阅读 [\[中文\] 解读](https://example.org/a\(b\)?i=1&j=2#intro)")
+        );
+        assert!(
+            note.markdown
+                .contains("[zotero://select/library/items/ATTN001]")
+        );
+        assert!(!note.markdown.contains("javascript:"));
+        let children = lib.get_item_children("ATTN001").expect("children");
+        assert!(children.iter().any(|c| matches!(c, ChildItem::Note(n)
+            if n.links == note.links && n.markdown == note.markdown)));
+        let hits = lib.search_notes("解读", 10).expect("search visible text");
+        assert_eq!(hits[0].links, note.links);
+        assert_eq!(hits[0].markdown, note.markdown);
+        assert!(
+            lib.search_notes("example.org", 10)
+                .expect("search href")
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn exposes_children_notes_annotations_and_collection_search() {
         let fixture = rich_fixture_library();
         let lib = &fixture.lib;
@@ -4256,6 +4320,8 @@ Original Date: 2017');
         };
         assert_eq!(note_hits.len(), 1);
         assert_eq!(note_hits[0].key, "NOTE004");
+        assert!(note_hits[0].links.is_empty());
+        assert_eq!(note_hits[0].markdown, note_hits[0].content);
         assert_eq!(
             note_hits[0].parent_title.as_deref(),
             Some("Attention Is All You Need")

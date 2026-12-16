@@ -21,6 +21,7 @@ Do not trigger for ordinary lookup, single-paper summary, library maintenance, c
 - Do not read or write `zotero.sqlite`, and do not invent commands such as `zot brainstorm`, `search-in`, `expand`, or `s2`.
 - Do not write fulltext-backed claims from metadata or abstracts. Follow the user's prompt language for prose and labels; preserve keys, DOIs, titles, venue names, and source terminology.
 - Resolve collection, workspace, and item-key inputs with [references/sources.md](references/sources.md) before synthesis.
+- For papers central to a gap or idea, inspect existing notes with `item children <key>`. Check their `links` for interpretations, code, datasets and project pages. Keep a discovered URL separate from evidence actually read.
 
 ## Analysis Sequence
 

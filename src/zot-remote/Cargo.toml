@@ -15,7 +15,7 @@ workspace = true
 test-support = []
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 md5.workspace = true
 once_cell.workspace = true
 quick-xml.workspace = true

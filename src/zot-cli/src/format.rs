@@ -109,7 +109,7 @@ pub fn print_item(item: &Item, notes: &[Note], attachments: &[Attachment]) {
     if !notes.is_empty() {
         println!("\nNotes:");
         for note in notes {
-            println!("- {}: {}", note.key, note.content);
+            println!("- {}: {}", note.key, note.markdown);
         }
     }
     if !attachments.is_empty() {

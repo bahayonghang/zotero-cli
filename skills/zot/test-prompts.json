@@ -238,5 +238,10 @@
     "id": 48,
     "prompt": "没有 Web API key。删除已知分类 COLL0001。它下面还有子分类。先告诉我会删掉什么，我确认后再删。文献不要删。",
     "expected": "先预览 collection delete --write-backend local 的子孙集合；有子分类时说明会永久删除子分类且文献仍在。再用预览中的 Server ID、分类对象 version 和子孙 SHA-256 确认。不走 Web。"
+  },
+  {
+    "id": 49,
+    "prompt": "帮我从 ATTN001 的笔记里找出中文解读和代码的完整地址，不用访问网页。",
+    "expected": "用 item children 读取全部笔记的 links，按 text、href 和 kind 给出原始地址及笔记 key，保留查询参数和片段。不猜 URL，不访问网页。"
   }
 ]

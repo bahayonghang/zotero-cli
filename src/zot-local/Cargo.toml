@@ -12,10 +12,10 @@ description = "Local Zotero SQLite, PDF, and workspace support for zot."
 workspace = true
 
 [dependencies]
-chrono.workspace = true
 dirs.workspace = true
 flate2.workspace = true
 fs4.workspace = true
+jiff.workspace = true
 pdfium-render.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["blocking"] }

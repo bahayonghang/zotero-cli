@@ -68,5 +68,10 @@
     "id": 14,
     "prompt": "像 zotagent 一样跑 zot brainstorm --collection P5WKAC5Y。",
     "expected": "明确当前没有 zot brainstorm 命令。按 references/sources.md 使用现有 collection、workspace 和 item 读取面，再由 agent 综合，不编造 CLI。"
+  },
+  {
+    "id": 15,
+    "prompt": "围绕 ATTN001 做复现缺陷分析，结合笔记里的解读和开源仓库。如果解读打不开请说明。",
+    "expected": "从 item children 笔记的 links 获取原始地址，按需只读核查仓库文件。分开标注论文、笔记、实际读过的代码与未核实解读，保留条目和笔记 key，不把链接当成全文证据。"
   }
 ]

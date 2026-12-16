@@ -5,8 +5,21 @@ All notable changes to this project will be documented in this file. Dates use
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop item and PDF reads now validate the parent and child list in
+  their own version scopes and recheck the PDF selection after URL lookup.
+
+### Added
+
+- Note reads now include Markdown and ordered link labels, full destinations
+  and resource hints. Both Zotero skills use these for source checks.
+
 ### Security
 
+- Refresh the audited lockfile and replace Chrono with Jiff for UTC timestamps
+  and HTTP dates. Disable optional PDF date support in pdfium-render 0.9.7
+  and keep the existing PDFium 7543 binary.
 - Upgrade `rusqlite` to 0.41.1 so the bundled SQLite is 3.54.x
   (`RUSTSEC-2026-0459` / CVE-2026-119375).
 

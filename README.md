@@ -131,6 +131,7 @@ Once the skill is installed, the preferred interface is the user request, not th
 
 - “Find papers tagged `transformer` by Vaswani from 2017.”
 - “Pull the PDF annotations and child notes for `ATTN001`.”
+- “List the full article and code URLs in the notes for `ATTN001`.” Use `zot --json item children ATTN001` and read the note's `links` or `markdown`.
 - “Build me a workspace for LLM safety and import papers about reward hacking.”
 - “Check whether this preprint has an official publication record now.”
 - “Add a note and a `priority` tag to this item.”  
